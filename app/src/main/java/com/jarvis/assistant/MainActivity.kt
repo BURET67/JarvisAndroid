@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -17,9 +19,9 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
-import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -40,6 +42,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var statusLabel: TextView
     private lateinit var replyLabel: TextView
     private lateinit var inputBox: EditText
+    private lateinit var bottomSheet: LinearLayout
 
     private var tts: TextToSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
@@ -50,15 +53,41 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#020813"))
-            setPadding(40, 60, 40, 60)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
         }
 
+        // Прозрачный фон поверх текущего экрана (по нажатию выше плашки — закрывает Джарвиса)
+        val overlayRoot = FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnClickListener { finish() }
+        }
+
+        // Неоновая скруглённая плашка снизу
+        val sheetBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#041224"))
+            cornerRadii = floatArrayOf(56f, 56f, 56f, 56f, 0f, 0f, 0f, 0f)
+            setStroke(3, Color.parseColor("#38BDF8"))
+        }
+
+        bottomSheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = sheetBg
+            setPadding(44, 32, 44, 48)
+            isClickable = true
+            isFocusable = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
+        }
+
+        // Компактный реактор внутри плашки
         reactorView = ReactorHudView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(620, 620).apply {
+            layoutParams = LinearLayout.LayoutParams(280, 280).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
             setOnClickListener {
@@ -69,26 +98,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         statusLabel = TextView(this).apply {
             text = "J.A.R.V.I.S. • НАЖМИ НА РЕАКТОР"
             setTextColor(Color.parseColor("#38BDF8"))
-            textSize = 15f
+            textSize = 13f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 12)
+            setPadding(0, 12, 0, 6)
         }
 
         replyLabel = TextView(this).apply {
             text = "Системы в норме, сэр. Готов к работе."
             setTextColor(Color.parseColor("#E0F2FE"))
-            textSize = 16f
+            textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(16, 12, 16, 32)
+            setPadding(12, 6, 12, 20)
+        }
+
+        val inputBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#082F49"))
+            cornerRadius = 28f
+            setStroke(2, Color.parseColor("#0284C7"))
         }
 
         inputBox = EditText(this).apply {
             hint = "Или введи команду текстом..."
             setHintTextColor(Color.parseColor("#64748B"))
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#082F49"))
-            setPadding(32, 24, 32, 24)
+            background = inputBg
+            setPadding(32, 20, 32, 20)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setSingleLine(true)
             setOnEditorActionListener { _, actionId, _ ->
@@ -101,11 +136,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
-        root.addView(reactorView)
-        root.addView(statusLabel)
-        root.addView(replyLabel)
-        root.addView(inputBox)
-        setContentView(root)
+        bottomSheet.addView(reactorView)
+        bottomSheet.addView(statusLabel)
+        bottomSheet.addView(replyLabel)
+        bottomSheet.addView(inputBox)
+        overlayRoot.addView(bottomSheet)
+        setContentView(overlayRoot)
+
+        animateSheetIn()
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
@@ -115,8 +153,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setupSpeechRecognizer()
     }
 
+    private fun animateSheetIn() {
+        bottomSheet.translationY = 700f
+        bottomSheet.animate().translationY(0f).setDuration(240).start()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        animateSheetIn()
         mainHandler.postDelayed({ startListening() }, 250)
     }
 
@@ -342,6 +386,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onDestroy()
     }
 
+    // === КОМПАКТНЫЙ АНИМИРОВАННЫЙ HUD-РЕАКТОР ===
     inner class ReactorHudView(context: Context) : View(context) {
         private var angle1 = 0f
         private var angle2 = 0f
@@ -354,6 +399,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             super.onDraw(canvas)
             val cx = width / 2f
             val cy = height / 2f
+            val scale = width / 620f
 
             val mainColor = when (state) {
                 "speaking" -> Color.parseColor("#38BDF8")
@@ -372,29 +418,29 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             pulse += 0.12f * speed
 
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 9f
+            paint.strokeWidth = 9f * scale
             paint.color = glowColor
-            val rOut = 260f
+            val rOut = 260f * scale
             val rectOut = RectF(cx - rOut, cy - rOut, cx + rOut, cy + rOut)
             for (i in 0 until 360 step 30) {
                 canvas.drawArc(rectOut, i + angle1, 18f, false, paint)
             }
 
-            paint.strokeWidth = 12f
+            paint.strokeWidth = 12f * scale
             paint.color = mainColor
-            val rMid = 205f
+            val rMid = 205f * scale
             val rectMid = RectF(cx - rMid, cy - rMid, cx + rMid, cy + rMid)
             for (i in 0 until 360 step 90) {
                 canvas.drawArc(rectMid, i + angle2, 55f, false, paint)
             }
 
-            val rCore = 115f + sin(pulse) * (if (state == "speaking") 16f else 6f)
+            val rCore = (115f + sin(pulse) * (if (state == "speaking") 16f else 6f)) * scale
             paint.style = Paint.Style.FILL
             paint.color = Color.parseColor("#082F49")
             canvas.drawCircle(cx, cy, rCore, paint)
 
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 8f
+            paint.strokeWidth = 8f * scale
             paint.color = mainColor
             canvas.drawCircle(cx, cy, rCore, paint)
 
