@@ -1,5 +1,6 @@
 ﻿package com.jarvis.assistant
 
+import android.view.View
 import android.Manifest
 import android.content.Context
 import android.content.Intent
